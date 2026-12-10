@@ -1,0 +1,63 @@
+---
+title: "analysis_NS"
+output: pdf_document
+---
+
+```{r}
+library(readr)
+library(sf)
+library(tidyverse)
+library(tidycensus)
+outcomed <- read.csv("../data/500_Cities__Census_Tract-level_Data_(GIS_Friendly_Format),_2019_release_20261117 2.csv")
+exposure_tx23 <- read.csv("../data/2023_tx.csv")
+exposure_us23 <- read.csv("../data/2023_us.csv")
+```
+
+```{r}
+exposure_us_sf <- st_as_sf(exposure_us23, coords = c("X13..LONGITUDE", "X12..LATITUDE"), 
+                         crs = 4326)
+
+df_us_lead <- exposure_us_sf |> filter(`X37..CHEMICAL` == "Lead")
+
+us_2023_pop <- tidycensus::get_acs(
+  geography = "state",
+  variables = "B01003_001", # population variable
+  year = 2023,
+  geometry = TRUE) |>
+  filter(!NAME %in% c("Alaska", "Hawaii", "Puerto Rico"))
+
+
+p1 <- ggplot(df_us_lead) + geom_sf(data = us_2023_pop, fill = "grey95", color = "grey60") +
+   geom_sf(color = "red", size = 0.5) +
+  coord_sf(xlim = c(-125, -66), ylim = c(24, 50), crs = st_crs(4326), expand = FALSE) +
+  ggtitle("2023 Lead Exposure in the Contiguous US")
+p1
+ggsave("../visuals/lead_us_plot.png", p1)
+```
+# need to link tract data to lead and asthma data
+```{r}
+harris_tracts = get_acs(geography = "tract", state = "TX", county = "Harris County", 
+                        variables = "B01003_001", year = 2023,
+                        geometry = TRUE, output = "wide") 
+
+exposure_tx_sf <- st_as_sf(exposure_tx23, coords = c("X13..LONGITUDE", 
+                                                     "X12..LATITUDE"), crs = 4326)
+
+df_harris_lead <- exposure_tx_sf |> filter(`X37..CHEMICAL` == "Lead", 
+                                           `X7..COUNTY` == "Harris") |> 
+  st_transform(st_crs(harris_tracts))
+
+linked_lead_tracts <- st_join(df_harris_lead, harris_tracts |> select(GEOID), join = st_within) 
+
+linked_lead_tracts |> 
+  st_drop_geometry() |>
+  group_by(GEOID)
+
+ggplot(harris_tracts, aes(fill = )) + 
+  geom_sf(aes(fill=`X65..ON.SITE.RELEASE.TOTAL`, size=1)) + 
+  scale_color_viridis_c(name="Lead Exposure", option="plasma") +
+  ggtitle("2023 Lead Exposure in the Harris County, TX")
+
+#ggsave("../visuals/lead_tx_plot.png", p2)
+```
+
