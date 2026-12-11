@@ -54,7 +54,7 @@ p2 <- ggplot(exposure_tx_sf |> filter(`X15..PARENT.CO.NAME` %in% company_names))
        color = "Company") + theme_void() +
   theme(legend.position = "bottom")
 p2
-ggsave("../visuals/industry_tx_plot.png", p2)
+ggsave("../visuals/industry_tx_plot.png", p2, width = 12, height = 8)
 ```
 
 ```{r}
@@ -71,6 +71,7 @@ harris_polluters <- exposure_tx_sf |>
   filter(`X15..PARENT.CO.NAME` %in% company_names) |>
   st_transform(4326) |>
   st_filter(harris_2023_pop)
+# 9 companies
 length(unique(harris_polluters$X15..PARENT.CO.NAME))
 
 boundaries <- st_bbox(harris_2023_pop)
@@ -84,7 +85,7 @@ p3 <- ggplot() + geom_sf(data = harris_2023_pop, fill = "grey95", color = "grey6
   labs(title = "Industry Polluters in Harris County, 2023",
        color = "Company") + theme_void() +
   theme(legend.position = "bottom")
-ggsave("industry_harris_plot.png", p3)
+ggsave("../visuals/industry_harris_plot.png", p3, width = 12, height = 8)
 ```
 
 
