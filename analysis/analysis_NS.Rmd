@@ -13,13 +13,15 @@ exposure_tx23 <- read.csv("../data/2023_tx.csv")
 exposure_us23 <- read.csv("../data/2023_us.csv")
 ```
 
+# Mapping the top TRI chemicals contriburing to COPD in Texas
+
 ```{r}
-exposure_us_sf <- st_as_sf(exposure_us23, coords = c("X13..LONGITUDE", "X12..LATITUDE"), 
+exposure_tx_sf <- st_as_sf(exposure_tx23, coords = c("X13..LONGITUDE", "X12..LATITUDE"), 
                          crs = 4326)
 
-df_us_lead <- exposure_us_sf |> filter(`X37..CHEMICAL` == "Lead")
+df_tx_chemicals <- exposure_tx_sf |> filter(`X37..CHEMICAL` %in% c("Lead", "Arsenic", "Cadmium", "Chromium"))
 
-us_2023_pop <- tidycensus::get_acs(
+tx_2023_pop <- tidycensus::get_acs(
   geography = "state",
   variables = "B01003_001", # population variable
   year = 2023,
@@ -27,37 +29,62 @@ us_2023_pop <- tidycensus::get_acs(
   filter(!NAME %in% c("Alaska", "Hawaii", "Puerto Rico"))
 
 
-p1 <- ggplot(df_us_lead) + geom_sf(data = us_2023_pop, fill = "grey95", color = "grey60") +
-   geom_sf(color = "red", size = 0.5) +
-  coord_sf(xlim = c(-125, -66), ylim = c(24, 50), crs = st_crs(4326), expand = FALSE) +
-  ggtitle("2023 Lead Exposure in the Contiguous US")
+p1 <- ggplot(df_tx_chemicals) + geom_sf(data = tx_2023_pop |> filter(NAME == "Texas"), fill = "grey95", color = "grey60") +
+   geom_sf(aes(color = `X37..CHEMICAL`), size = 0.8) +
+  coord_sf(xlim = c(-107, -93), ylim = c(25, 37), crs = st_crs(4326), expand = FALSE) +
+  labs(title = "2023 Chemical Exposure in Texas",
+       color = "Chemical Type") + theme_void() +
+  theme(legend.position = "bottom")
 p1
-ggsave("../visuals/lead_us_plot.png", p1)
+ggsave("../visuals/chemical_tx_plot.png", p1)
 ```
-# need to link tract data to lead and asthma data
+
+# Map company names
+
 ```{r}
-harris_tracts = get_acs(geography = "tract", state = "TX", county = "Harris County", 
-                        variables = "B01003_001", year = 2023,
-                        geometry = TRUE, output = "wide") 
-
-exposure_tx_sf <- st_as_sf(exposure_tx23, coords = c("X13..LONGITUDE", 
-                                                     "X12..LATITUDE"), crs = 4326)
-
-df_harris_lead <- exposure_tx_sf |> filter(`X37..CHEMICAL` == "Lead", 
-                                           `X7..COUNTY` == "Harris") |> 
-  st_transform(st_crs(harris_tracts))
-
-linked_lead_tracts <- st_join(df_harris_lead, harris_tracts |> select(GEOID), join = st_within) 
-
-linked_lead_tracts |> 
-  st_drop_geometry() |>
-  group_by(GEOID)
-
-ggplot(harris_tracts, aes(fill = )) + 
-  geom_sf(aes(fill=`X65..ON.SITE.RELEASE.TOTAL`, size=1)) + 
-  scale_color_viridis_c(name="Lead Exposure", option="plasma") +
-  ggtitle("2023 Lead Exposure in the Harris County, TX")
-
-#ggsave("../visuals/lead_tx_plot.png", p2)
+# top 10 polluters
+company_names <- c("EXXON MOBIL CORP", "CHEVRON PHILLIPS CHEMICAL CO LLC", "CHEVRON PHILLIPS CHEMICAL CO LP", "SHELL PETROLEUM INC", "SHELL OIL PRODUCTS US", "LYONDELLBASELL INDUSTRIES", "ALTIVIA OXIDE CHEMICALS LLC", "DIXIE HOLDINGS INC", "CELANESE CORP","INEOS AMERICAS LLC")
+p2 <- ggplot(exposure_tx_sf |> filter(`X15..PARENT.CO.NAME` %in% company_names)) + geom_sf(data = tx_2023_pop |> filter(NAME == "Texas"), fill = "grey95", color = "grey60") +
+   geom_sf(aes(color = `X15..PARENT.CO.NAME`), size = 2) +
+  coord_sf(xlim = c(-107, -93), 
+           ylim = c(25, 37), 
+           crs = st_crs(4326), expand = FALSE) +
+  scale_colour_viridis_d(option = "turbo") +
+  labs(title = "Top 10 Industry Polluters in Texas, 2023",
+       color = "Company") + theme_void() +
+  theme(legend.position = "bottom")
+p2
+ggsave("../visuals/industry_tx_plot.png", p2)
 ```
+
+```{r}
+harris_2023_pop <- tidycensus::get_acs(
+  geography = "county",
+  variables = "B01003_001", # population variable
+  state = "TX",
+  county = "Harris County",
+  year = 2023,
+  geometry = TRUE) |> 
+  st_transform(4326)
+
+harris_polluters <- exposure_tx_sf |> 
+  filter(`X15..PARENT.CO.NAME` %in% company_names) |>
+  st_transform(4326) |>
+  st_filter(harris_2023_pop)
+length(unique(harris_polluters$X15..PARENT.CO.NAME))
+
+boundaries <- st_bbox(harris_2023_pop)
+
+p3 <- ggplot() + geom_sf(data = harris_2023_pop, fill = "grey95", color = "grey60") +
+   geom_sf(data = harris_polluters, aes(color = `X15..PARENT.CO.NAME`), size = 2) +
+  scale_colour_viridis_d(option = "turbo") +
+  coord_sf(xlim = c(boundaries["xmin"], boundaries["xmax"]), 
+           ylim = c(boundaries["ymin"], boundaries["ymax"]), 
+           crs = st_crs(4326), expand = FALSE) +
+  labs(title = "Industry Polluters in Harris County, 2023",
+       color = "Company") + theme_void() +
+  theme(legend.position = "bottom")
+ggsave("industry_harris_plot.png", p3)
+```
+
 
