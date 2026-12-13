@@ -40,9 +40,9 @@ ggsave("../visuals/chemical_tx_plot.png", p1)
 ```
 
 # Map company names
-
+https://www.ehn.org/houston-top-polluters 
 ```{r}
-# top 10 polluters
+# top 10 polluters based on an article
 company_names <- c("EXXON MOBIL CORP", "CHEVRON PHILLIPS CHEMICAL CO LLC", "CHEVRON PHILLIPS CHEMICAL CO LP", "SHELL PETROLEUM INC", "SHELL OIL PRODUCTS US", "LYONDELLBASELL INDUSTRIES", "ALTIVIA OXIDE CHEMICALS LLC", "DIXIE HOLDINGS INC", "CELANESE CORP","INEOS AMERICAS LLC")
 p2 <- ggplot(exposure_tx_sf |> filter(`X15..PARENT.CO.NAME` %in% company_names)) + geom_sf(data = tx_2023_pop |> filter(NAME == "Texas"), fill = "grey95", color = "grey60") +
    geom_sf(aes(color = `X15..PARENT.CO.NAME`), size = 2) +
@@ -57,35 +57,73 @@ p2
 ggsave("../visuals/industry_tx_plot.png", p2, width = 12, height = 8)
 ```
 
+
+
 ```{r}
 harris_2023_pop <- tidycensus::get_acs(
   geography = "county",
-  variables = "B01003_001", # population variable
+  variables = c("B01003_001E"), #  pop
   state = "TX",
   county = "Harris County",
   year = 2023,
   geometry = TRUE) |> 
   st_transform(4326)
 
-harris_polluters <- exposure_tx_sf |> 
-  filter(`X15..PARENT.CO.NAME` %in% company_names) |>
-  st_transform(4326) |>
+harris_2023_hisp_pop <- tidycensus::get_acs(
+  geography = "tract",
+  variables = c("B01003_001E", "B03001_003E"), # hispanic pop
+  state = "TX",
+  county = "Harris County",
+  year = 2023,
+  output = "wide",
+  geometry = TRUE) |> 
+  st_transform(4326) |> 
+  group_by(GEOID) |>
+  summarize(pct_hisp = round((B03001_003E / B01003_001E)*100, 2))
+
+harris_polluters <- exposure_tx_sf  |> st_transform(4326) |>
   st_filter(harris_2023_pop)
-# 9 companies
-length(unique(harris_polluters$X15..PARENT.CO.NAME))
 
 boundaries <- st_bbox(harris_2023_pop)
 
-p3 <- ggplot() + geom_sf(data = harris_2023_pop, fill = "grey95", color = "grey60") +
-   geom_sf(data = harris_polluters, aes(color = `X15..PARENT.CO.NAME`), size = 2) +
-  scale_colour_viridis_d(option = "turbo") +
+p3 <- ggplot() + geom_sf(data = harris_2023_hisp_pop, 
+                         aes(fill = pct_hisp), 
+                         color = "grey60") +
+  coord_sf(xlim = c(-95.96, -94.90), ylim = c(29.49, 30.17), crs = st_crs(4326), expand = FALSE) +
+  geom_sf(data = harris_polluters, aes(size = `X15..PARENT.CO.NAME`), color = "red", size = 2) +
+  scale_colour_viridis_d(option = "plasma") +
   coord_sf(xlim = c(boundaries["xmin"], boundaries["xmax"]), 
            ylim = c(boundaries["ymin"], boundaries["ymax"]), 
            crs = st_crs(4326), expand = FALSE) +
-  labs(title = "Industry Polluters in Harris County, 2023",
-       color = "Company") + theme_void() +
+  scale_fill_viridis_c(name = "Hispanic Population (%)",
+                       option ="mako") +
+  labs(title = "2023 Hispanic Population Across Harris County",
+       color = "red",
+       caption = "Red dot represents TRI Facilities") + theme_void() +
   theme(legend.position = "bottom")
-ggsave("../visuals/industry_harris_plot.png", p3, width = 12, height = 8)
-```
+p3
 
+ggsave("../visuals/hisp_harris_plot.png", p3, 
+       width = 10, height = 7)
+```
+Link to health center program site data: https://data.hrsa.gov/data/reports/hcps  
+```{r}
+library(tidygeocoder)
+healthcare_dat <- readxl::read_xlsx("../data/HCPs.xlsx")
+
+dim(healthcare_dat)
+head(healthcare_dat)
+
+# geocoding failed with getting longitude and latitude for most of hospitals
+healthcare_dat |>
+  mutate(
+    full_address = paste0(Address, " ",City, " ",State, " ",`ZIP Code`)
+  ) |>
+  geocode(
+    address = full_address,
+    method = "census",
+    lat = latitude,
+    long = longitude
+  )
+```
 
