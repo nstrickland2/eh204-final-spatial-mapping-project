@@ -98,7 +98,6 @@ p3 <- ggplot() + geom_sf(data = harris_2023_hisp_pop,
   scale_fill_viridis_c(name = "Hispanic Population (%)",
                        option ="mako") +
   labs(title = "2023 Hispanic Population Across Harris County",
-       color = "red",
        caption = "Red dot represents TRI Facilities") + theme_void() +
   theme(legend.position = "bottom")
 p3
@@ -106,24 +105,37 @@ p3
 ggsave("../visuals/hisp_harris_plot.png", p3, 
        width = 10, height = 7)
 ```
-Link to health center program site data: https://data.hrsa.gov/data/reports/hcps  
+Link to health center program site data: https://www.datalumos.org/datalumos/project/239108/version/V1/view 
 ```{r}
 library(tidygeocoder)
-healthcare_dat <- readxl::read_xlsx("../data/HCPs.xlsx")
+healthcare_dat <-read_sf("../data/hospitals-3-shapefile/Hospitals.shp")
 
 dim(healthcare_dat)
+#str(healthcare_dat)
 head(healthcare_dat)
 
-# geocoding failed with getting longitude and latitude for most of hospitals
-healthcare_dat |>
-  mutate(
-    full_address = paste0(Address, " ",City, " ",State, " ",`ZIP Code`)
-  ) |>
-  geocode(
-    address = full_address,
-    method = "census",
-    lat = latitude,
-    long = longitude
+harris_hosp_data <- healthcare_dat |>
+  filter(
+    STATE == "TX",
+    COUNTY == "HARRIS"
   )
+
+p4 <- ggplot() + geom_sf(data = harris_2023_hisp_pop, 
+                         aes(fill = pct_hisp), 
+                         color = "grey60") +
+  coord_sf(xlim = c(-95.96, -94.90), 
+           ylim = c(29.49, 30.17), 
+           crs = st_crs(4326), 
+           expand = FALSE) +
+  geom_sf(data=harris_hosp_data, color = "orange", size = 2) +
+  scale_fill_viridis_c(name = "Hispanic Population (%)",
+                       option ="mako") +
+  labs(title = "Hospitals Across Harris County, 2023",
+       caption = "Orange dot represents hospitals") + theme_void() +
+  theme(legend.position = "bottom")
+
+p4
+ggsave("../visuals/harris_hospital_plot.png", p4, 
+       width = 10, height = 7)
 ```
 
