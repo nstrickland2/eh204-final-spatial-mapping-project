@@ -8,8 +8,9 @@ library(readr)
 library(sf)
 library(tidyverse)
 library(tidycensus)
-outcomed <- read.csv("../data/500_Cities__Census_Tract-level_Data_(GIS_Friendly_Format),_2019_release_20261117 2.csv")
-exposure_tx23 <- read.csv("../data/2023_tx.csv")
+library(CDCPLACES)
+
+exposure_tx23 <- read.csv("../data/2023_tx.csv") 
 exposure_us23 <- read.csv("../data/2023_us.csv")
 ```
 
@@ -57,18 +58,37 @@ p2
 ggsave("../visuals/industry_tx_plot.png", p2, width = 12, height = 8)
 ```
 
-
-
 ```{r}
 harris_2023_pop <- tidycensus::get_acs(
-  geography = "county",
-  variables = c("B01003_001E"), #  pop
+  geography = "tract",
+  variables = c("B01003_001E"),
   state = "TX",
   county = "Harris County",
   year = 2023,
+  output = "wide",
   geometry = TRUE) |> 
   st_transform(4326)
+```
 
+```{r}
+tidycensus::get_acs(
+  geography = "tract",
+  variables = c("B01003_001E", "B03001_003E"), # hispanic pop
+  state = "TX",
+  county = "Harris County",
+  year = 2023,
+  output = "wide",
+  geometry = TRUE) |> 
+  st_transform(4326) |> 
+  filter(
+    B01003_001E > 0,
+    B03001_003E == 0
+  )
+```
+
+
+```{r}
+# cdc
 harris_2023_hisp_pop <- tidycensus::get_acs(
   geography = "tract",
   variables = c("B01003_001E", "B03001_003E"), # hispanic pop
@@ -78,6 +98,11 @@ harris_2023_hisp_pop <- tidycensus::get_acs(
   output = "wide",
   geometry = TRUE) |> 
   st_transform(4326) |> 
+  filter(
+    B01003_001E > 0,
+    B03001_003E == 0
+    #B01003_001E > 0 # exclude tracts with zero population
+  ) |>
   group_by(GEOID) |>
   summarize(pct_hisp = round((B03001_003E / B01003_001E)*100, 2))
 
